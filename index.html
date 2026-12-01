@@ -189,7 +189,8 @@
     </div>
     <div id="endResult" class="hidden">
       <div id="endScore"></div>
-      <div class="row"><button id="endNew">NEW GAME</button><button id="endView" class="alt">기록 보기</button></div>
+      <div class="row"><button id="endNext" style="background:#ff5fa2">▶ 2탄 SKY ESCAPE 이어서 플레이</button></div>
+      <div class="row" style="margin-top:0"><button id="endNew">NEW GAME</button><button id="endView" class="alt">기록 보기</button></div>
     </div>
   </div>
 </div>
@@ -531,11 +532,20 @@ function cloud(x, y, w, col) {
   ectx.fillStyle = col; x = Math.round(x); y = Math.round(y);
   ectx.fillRect(x, y, w, 5); ectx.fillRect(x + 4, y - 3, w - 8, 3); ectx.fillRect(Math.round(x + w * 0.3), y - 6, Math.round(w * 0.35), 3);
 }
+/* 탑의 문에 새겨진 문양 (2탄 전체에서 반복되는 단서) */
+function drawEmblem(c, x, y, r, col) {
+  c.save(); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = Math.max(1, r * 0.16);
+  c.beginPath(); c.arc(x, y, r, 0, 6.283); c.stroke();
+  c.beginPath(); c.moveTo(x, y - r * 0.55); c.lineTo(x + r * 0.55, y); c.lineTo(x, y + r * 0.55); c.lineTo(x - r * 0.55, y); c.closePath(); c.fill();
+  [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([dx, dy]) => { c.beginPath(); c.moveTo(x + dx * r * 1.1, y + dy * r * 1.1); c.lineTo(x + dx * r * 1.5, y + dy * r * 1.5); c.stroke(); });
+  c.restore();
+}
 function drawDoorScene(t) {
   const c = ectx, open = clamp01((t - 300) / 2400), dx = 76, dy = 18, dw = 40, dh = 62;
   c.fillStyle = "#0b0b1a"; c.fillRect(0, 0, EW, EH);
   c.fillStyle = "#1a1a3a"; for (let y = 0; y < EH; y += 8) { c.fillRect(0, y, EW, 1); for (let x = (y / 8 % 2) * 8; x < EW; x += 16) c.fillRect(x, y, 1, 8); }
   c.fillStyle = "#000"; c.fillRect(dx - 3, dy - 3, dw + 6, dh + 3);
+  drawEmblem(c, dx + dw / 2, dy - 9, 4, "#d8b84a");                                  // 문 위의 문양 (2탄의 하늘섬 문·숲속의 집과 이어지는 단서)
   if (open > 0) {
     const g = c.createLinearGradient(0, dy, 0, dy + dh); g.addColorStop(0, "#fffbe0"); g.addColorStop(1, "#ffc86b");
     c.fillStyle = g; c.fillRect(dx, dy, dw, dh);
@@ -568,7 +578,7 @@ function drawSkyScene(t) {
   for (let wy = 112; wy < 190; wy += 2) { const a = clamp01((wy - 112) / 55); c.fillStyle = `rgba(${sea(wy)},${a})`; c.fillRect(0, Y(wy), 80, 2); }   // 구름 속으로 사라지는 탑
   c.fillStyle = "#8a8ab0"; c.fillRect(0, Y(70), 76, 5); c.fillStyle = "#4a4a72"; c.fillRect(0, Y(75), 76, 1);
   c.fillStyle = "#55557d"; c.fillRect(0, Y(34), 30, 36); c.fillStyle = "#34345a"; c.fillRect(0, Y(34), 30, 3);   // 방금 나온 문
-  c.fillStyle = "#ffe9a0"; c.fillRect(8, Y(46), 14, 24);
+  c.fillStyle = "#ffe9a0"; c.fillRect(8, Y(46), 14, 24); drawEmblem(c, 15, Y(40), 4, "#d8b84a");
   const wk = clamp01((t - 5200) / 2800), moving = wk > 0 && wk < 1;
   if (t >= 4400) drawHero(12 + ease(wk) * 46, Y(70) - 16, 2, moving && (t / 140 | 0) % 2);
   [[-10, 130, 60], [40, 150, 70], [8, 168, 80]].forEach(([x, wy, w], i) => cloud(wrap(x + t * 0.01 * (i + 1), EW + 40) - 20, Y(wy), w, "#fbe3d6"));
@@ -609,6 +619,7 @@ function closeEnding() { endRun = false; $("ending").classList.add("hidden"); }
 $("endSkip").onclick = () => { endFired = { a: 1, b: 1, c: 1 }; endT0 = performance.now() - T_RESULT - 100; };
 $("endNew").onclick = () => { closeEnding(); $("btnAgain").click(); };
 $("endView").onclick = closeEnding;
+$("endNext").onclick = () => { location.href = "sky-escape.html?from=1"; };      // 닉네임을 이어받아 2탄의 탑 꼭대기 장면으로
 function fail(isTimeout) {
   phase = "over"; used = MAX_TRIES; lockInput(); shake(true); beep(70, 0.6, "sawtooth", 0.12);
   record(false, stage);
