@@ -218,6 +218,10 @@
   #sub.show { opacity:1; }
   #sub.narr { color:#c8d4ee; font-size:clamp(12px,2.05vw,17.5px); letter-spacing:.03em; }
   #sub.dial { color:#ffffff; }
+  #sub.shock { color:#fff5d6; text-shadow:2px 2px 0 #000, 0 0 14px rgba(255,95,95,.8); animation:subHit .42s steps(6,end); }
+  #sub.shiver { color:#dce8ff; text-shadow:2px 2px 0 #000, 0 0 12px rgba(130,170,255,.7); animation:subShiv .14s steps(2) infinite; }
+  @keyframes subHit { 0%{transform:scale(1.09) translate(-3px,1px)} 25%{transform:scale(1.04) translate(3px,-1px)} 55%{transform:translate(-2px,0)} 100%{transform:none} }
+  @keyframes subShiv { 0%{transform:translate(-1px,0)} 50%{transform:translate(1px,0)} 100%{transform:translate(0,0)} }
   #skipBtn {
     position:absolute; top:8px; right:8px; font-size:12px; padding:3px 9px;
     background:rgba(0,0,0,.72); color:#fff; border-width:2px; box-shadow:none; z-index:6;
@@ -758,7 +762,39 @@ function startAmb(kind) {
 }
 function stopAmb() {
   if (!amb) return; const x = amb; amb = null;
-  try { x.gn.gain.linearRampToValueAtTime(0.0001, actx.currentTime + 0.6); setTimeout(() => { try { x.src.stop(); } catch {} }, 700); } catch {}
+  try { x.gn.gain.linearRampToValueAtTime(0.0001, actx.currentTime + 0.15); setTimeout(() => { try { x.src.stop(); } catch {} }, 220); } catch {}
+}
+function twistSting(heavy = true) {
+  if (SET.mute) return;
+  try {
+    const a = ac(), t = a.currentTime;
+    // 1) 심장이 멎는 듯한 저음 쿵! (Sub-bass chest thump)
+    const sub = a.createOscillator(), sg = a.createGain();
+    sub.type = "sine";
+    sub.frequency.setValueAtTime(heavy ? 96 : 82, t);
+    sub.frequency.exponentialRampToValueAtTime(heavy ? 34 : 42, t + (heavy ? 0.65 : 0.4));
+    sg.gain.setValueAtTime(heavy ? 0.24 : 0.15, t);
+    sg.gain.exponentialRampToValueAtTime(0.0001, t + (heavy ? 0.72 : 0.45));
+    sub.connect(sg); sg.connect(a.destination); sub.start(t); sub.stop(t + 0.75);
+
+    // 2) 날카로운 순간 기억 스냅 노이즈
+    const ns = a.createBufferSource(), fl = a.createBiquadFilter(), ng = a.createGain();
+    ns.buffer = getNoise(); fl.type = "bandpass"; fl.frequency.value = heavy ? 1600 : 1100;
+    ng.gain.setValueAtTime(heavy ? 0.12 : 0.07, t);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+    ns.connect(fl); fl.connect(ng); ng.connect(a.destination); ns.start(t); ns.stop(t + 0.06);
+
+    // 3) 서늘한 단2도 불협화음 스팅 (D5 + D#5 맥놀이)
+    const pair = heavy ? [587.33, 622.25] : [440, 466.16];
+    pair.forEach(f => {
+      const o = a.createOscillator(), gn = a.createGain();
+      o.type = "triangle"; o.frequency.value = f;
+      gn.gain.setValueAtTime(0.0001, t);
+      gn.gain.linearRampToValueAtTime(heavy ? 0.055 : 0.032, t + 0.025);
+      gn.gain.exponentialRampToValueAtTime(0.0001, t + (heavy ? 1.55 : 1.05));
+      o.connect(gn); gn.connect(a.destination); o.start(t); o.stop(t + 1.6);
+    });
+  } catch {}
 }
 function updateSetBtns() {
   $("btnMute").textContent = SET.mute ? "🔇" : "🔊";
@@ -837,7 +873,9 @@ function newGame() {
     fx: defaultFx(), rt: null, gate: null,
     hero: { x: 314, y: 256, bank: 0, recoil: 0, init: false },
     particles: [], embers: [], bolts: [], hitstop: 0, shakeT: 0, beatT: 0,
-    cutShake: 0, cutFlash: 0, cutFlashCol: "255,255,255", lastAltWarn: 999, gateHitT: 0,
+    cutShake: 0, cutRumble: 0, cutFlash: 0, cutFlashCol: "255,255,255", cutInvert: 0,
+    cutZoom: 1, cutZoomCur: 1, cutFx: 96, cutFy: 54, cutVig: 0, cutVigCur: 0, ambMuted: false,
+    lastAltWarn: 999, gateHitT: 0,
     flash: 0, flashCol: "255,255,255", boostFx: 0,
     tutStep: tutDone ? 99 : 0, movedInZone: false, tutMoves: 0,
     endKind: null, sceneI: 0, scT: 0, cardT: 0, musT: 0.6, resShown: false
@@ -1359,54 +1397,59 @@ function finishFlight(kind) {
 
 const SCENES = {
   isl: [
-    { id: "land",   dur: 4.8, subs: [
-        [0.9, 4.3, "dial", "“드디어 벗어났다… 여긴 안전할 거야.”"]
+    { id: "land",   dur: 4.6, subs: [
+        [0.9, 4.1, "dial", "“드디어 벗어났다… 여긴 안전할 거야.”"]
       ] },
     { id: "mural",  dur: 6.8, subs: [
         [0.4, 3.2, "dial", "“날개를 단 사람들… 등불도 똑같아.”"],
-        [3.5, 6.4, "dial", "“저 탑이랑… 저 집까지.”"]
+        [3.5, 6.4, "dial shock", "“저 탑이랑… 저 집까지.”"]
       ] },
-    { id: "recall", dur: 5.2, subs: [
+    { id: "recall", dur: 5.4, subs: [
         [0.3, 1.8, "narr", "머릿속으로 낯선 기억 조각들이 스친다."],
-        [2.0, 3.5, "dial", "“…나, 왜 그 탑에 있었지?”"],
-        [3.7, 5.0, "dial", "“분명 잊은 게 있어.”"]
+        [2.0, 3.6, "dial shock", "“…나, 왜 그 탑에 있었지?”"],
+        [3.8, 5.2, "dial shiver", "“분명 잊은 게 있어.”"]
       ] },
     { id: "door",   dur: 8.6, subs: [
         [0.6, 3.1, "narr", "등불이 가까워지자, 문의 문양이 빛나며 저절로 열린다."],
         [3.4, 5.7, "dial", "“처음인데… 왜 이렇게 익숙하지?”"],
-        [6.0, 8.2, "dial", "“새로운 안식처일까… 아니면 돌아온 걸까.”"]
+        [6.0, 8.3, "dial shiver", "“새로운 안식처일까… 아니면 돌아온 걸까.”"]
       ] }
   ],
   home: [
-    { id: "arrive", dur: 5.8, subs: [
-        [0.6, 2.8, "dial", "“드디어 벗어났다…”"],
-        [3.1, 5.4, "dial", "“불이 켜져 있네. 기다린 것처럼.”"]
+    { id: "arrive", dur: 5.6, subs: [
+        [0.6, 2.7, "dial", "“드디어 벗어났다…”"],
+        [3.0, 5.2, "dial", "“불이 켜져 있네. 기다린 것처럼.”"]
       ] },
-    { id: "inside", dur: 8.2, subs: [
+    { id: "inside", dur: 8.4, subs: [
         [0.5, 2.7, "dial", "“따뜻하다… 이제 살았다.”"],
         [3.1, 5.3, "narr", "벽에 남은 희미한 날개 자국이 눈에 들어온다."],
-        [5.6, 7.9, "dial", "“…잠깐. 여기가 내 집인 건가?”"]
+        [5.6, 8.1, "dial shock", "“…잠깐. 여기가 내 집인 건가?”"]
       ] },
-    { id: "table",  dur: 8.6, subs: [
+    { id: "table",  dur: 8.8, subs: [
         [1.55, 3.8, "narr", "내려놓은 등불이 식탁의 자국과 정확히 맞아떨어진다."],
-        [4.1, 6.2, "dial", "“…이거, 탑에서 가져온 건데.”"],
-        [6.5, 8.3, "dial", "“나… 어디서 도망친 거지?”"]
+        [4.1, 6.2, "dial shock", "“…이거, 탑에서 가져온 건데.”"],
+        [6.5, 8.5, "dial shiver", "“나… 어디서 도망친 거지?”"]
       ] }
   ]
 };
 
 function setSub(text, kind = "dial", elapsed = 99) {
   const s = $("sub");
-  const shown = elapsed < 2 ? text.slice(0, Math.max(1, Math.floor(elapsed * 46) + 1)) : text;
+  const shown = elapsed < 2 ? text.slice(0, Math.max(1, Math.floor(elapsed * 48) + 1)) : text;
+  const cls = "show " + kind;
+  if (s.className !== cls) { s.className = cls; }
   s.textContent = shown;
-  s.className = "show " + (kind === "narr" ? "narr" : "dial");
 }
-function hideSub() { $("sub").classList.remove("show"); }
+function hideSub() { $("sub").className = ""; }
 
+function resetCutCam() {
+  g.cutShake = 0; g.cutRumble = 0; g.cutFlash = 0; g.cutInvert = 0;
+  g.cutZoom = 1; g.cutZoomCur = 1; g.cutFx = 96; g.cutFy = 54; g.cutVig = 0; g.cutVigCur = 0;
+}
 function startEndingCutscene(kind) {
   setDangerFX(0);
   g.phase = "e_scene"; g.endKind = kind; g.sceneI = 0; g.scT = 0; g.musT = 0.7;
-  g.sfx = {}; g.cutShake = 0; g.cutFlash = 0;
+  g.sfx = {}; g.ambMuted = false; resetCutCam();
   $("endPick").classList.add("hidden"); $("gateModal").classList.add("hidden");
   $("coach").classList.add("hidden"); $("tutBubbles").innerHTML = "";
   $("ctrlBar").classList.add("hidden"); $("fxBar").classList.add("hidden");
@@ -1414,16 +1457,19 @@ function startEndingCutscene(kind) {
   $("skipBtn").classList.remove("hidden"); $("zoneTag").textContent = "";
   $("toast").textContent = ""; hideSub(); startAmb(kind);
 }
-function cutShock(big = true, dur = 0.65, flash = 0.35, col = "255,240,210", freq = 62) {
-  g.cutShake = Math.max(g.cutShake, dur);
-  if (flash > 0) { g.cutFlash = Math.max(g.cutFlash, flash); g.cutFlashCol = col; }
-  shakeUI(big);
-  beep(freq, big ? 0.5 : 0.25, "sawtooth", big ? 0.095 : 0.065);
-  if (big) setTimeout(() => beep(freq * 1.5, 0.2, "triangle", 0.05), 55);
+function cutShock(heavy = true, fx = 96, fy = 54, zoom = 1.16, vig = 0.68, silence = true) {
+  g.cutShake = heavy ? 1.0 : 0.72;
+  g.cutFlash = heavy ? 0.52 : 0.3;
+  g.cutFlashCol = heavy ? "235,245,255" : "255,240,210";
+  if (heavy && !SET.calm) g.cutInvert = 0.065;
+  g.cutFx = fx; g.cutFy = fy; g.cutZoom = zoom; g.cutVig = vig;
+  if (silence) { g.ambMuted = true; stopAmb(); }
+  shakeUI(heavy);
+  twistSting(heavy);
 }
 function advanceCutscene() {
   if (!g || g.phase !== "e_scene" || g.scT < 0.35) return;
-  g.sceneI++; g.scT = 0; g.cutShake = 0; g.cutFlash = 0;
+  g.sceneI++; g.scT = 0; resetCutCam();
   if (g.sceneI >= SCENES[g.endKind].length) showEndCard(g.endKind);
 }
 function skipEnding() { if (g && g.phase === "e_scene") showEndCard(g.endKind); }
@@ -1480,8 +1526,12 @@ function update(dt) {
   if (g.flash > 0) g.flash = Math.max(0, g.flash - dt * 2.2);
   if (g.boostFx > 0) g.boostFx = Math.max(0, g.boostFx - dt * 1.4);
   if (g.shakeT > 0) g.shakeT = Math.max(0, g.shakeT - dt);
-  if (g.cutShake > 0) g.cutShake = Math.max(0, g.cutShake - dt);
-  if (g.cutFlash > 0) g.cutFlash = Math.max(0, g.cutFlash - dt * 2.4);
+  if (g.cutShake > 0) g.cutShake = Math.max(0, g.cutShake - dt * 2.1); // 첫 0.15초에 강타 후 빠르게 가라앉는 감쇠 충격!
+  if (g.cutRumble > 0) g.cutRumble = Math.max(0, g.cutRumble - dt);
+  if (g.cutFlash > 0) g.cutFlash = Math.max(0, g.cutFlash - dt * 2.8);
+  if (g.cutInvert > 0) g.cutInvert = Math.max(0, g.cutInvert - dt);
+  g.cutZoomCur += (g.cutZoom - g.cutZoomCur) * Math.min(1, dt * (g.cutZoom > g.cutZoomCur ? 14 : 4));
+  g.cutVigCur += (g.cutVig - g.cutVigCur) * Math.min(1, dt * 8);
   if (g.gateHitT > 0) g.gateHitT = Math.max(0, g.gateHitT - dt);
   if (g.hero.recoil > 0) g.hero.recoil = Math.max(0, g.hero.recoil - dt * 3.2);
 
@@ -1543,54 +1593,68 @@ function update(dt) {
   }
   if (g.phase === "e_scene") {
     g.scT += dt;
-    g.musT -= dt; if (g.musT <= 0) { padNote(); g.musT = 1.8 + Math.random() * 1.2; }
+    if (!g.ambMuted) {
+      g.musT -= dt; if (g.musT <= 0) { padNote(); g.musT = 1.8 + Math.random() * 1.2; }
+    }
     const sc = SCENES[g.endKind][g.sceneI], fire = (k, at, fn) => { if (g.scT >= at && !g.sfx[k]) { g.sfx[k] = 1; fn(); } };
     let act = null; sc.subs.forEach(s => { if (g.scT >= s[0] && g.scT < s[1]) act = s; });
     if (act) setSub(act[3], act[2], g.scT - act[0]); else hideSub();
 
-    // 1편 스타일 컷신 임팩트: 중요한 깨달음·충격 순간에 화면 전체 흔들림 + 섬광 + 저음 충격음
+    // 평온한 빌드업 → 핵심 깨달음 순간에만 '배경음 정적 + 급줌 + 1프레임 섬광 + 감쇠 강타 + 불협화음 스팅' 집중!
     if (g.endKind === "isl") {
-      if (sc.id === "land") fire("isl_land", 1.48, () => { g.cutShake = 0.32; shakeUI(false); beep(110, 0.1, "triangle", 0.07); });
+      if (sc.id === "land") fire("isl_land", 1.48, () => { beep(120, 0.08, "triangle", 0.045); });
       if (sc.id === "mural") {
-        fire("isl_mur1", 0.4, () => { g.cutShake = 0.24; });
-        fire("isl_mur2", 3.5, () => cutShock(true, 0.72, 0.36, "255,235,185", 64)); // "저 탑이랑… 저 집까지."
+        // 3.5s: 벽화에 탑과 집이 함께 그려진 걸 깨달음 (1차 충격 + 벽화 줌인)
+        fire("isl_mur2", 3.5, () => cutShock(false, 96, 46, 1.14, 0.42, false));
       }
       if (sc.id === "recall") {
         [0.3, 1.2, 2.1, 3.0].forEach((at, i) => fire("rec_" + i, at, () => {
-          g.cutShake = Math.max(g.cutShake, 0.3); g.cutFlash = 0.28; g.cutFlashCol = "210,230,255";
-          beep(95 + i * 24, 0.12, "sawtooth", 0.06);
+          g.cutFlash = Math.max(g.cutFlash, 0.22); g.cutFlashCol = "210,230,255";
+          beep(105 + i * 26, 0.09, "sine", 0.045);
         }));
-        fire("rec_realize1", 2.0, () => cutShock(true, 0.78, 0.44, "200,225,255", 58)); // "…나, 왜 그 탑에 있었지?"
-        fire("rec_realize2", 3.7, () => cutShock(false, 0.55, 0.32, "255,230,190", 72)); // "분명 잊은 게 있어."
+        // 2.0s: 최대 깨달음 충격! 배경음 정적 + 급줌 + 1프레임 섬광 + 감쇠 강타 + 불협화음
+        fire("rec_realize1", 2.0, () => cutShock(true, 96, 68, 1.2, 0.75, true));
       }
       if (sc.id === "door") {
         fire("door_open", 2.4, () => {
-          g.cutShake = 2.0; shakeUI(true);
-          beep(68, 1.3, "sawtooth", 0.09); // 1편 문 열리는 저음 럼블과 동일!
+          g.cutRumble = 2.0; shakeUI(false);
+          beep(68, 1.3, "sawtooth", 0.085); // 1편 문 열리는 돌문 진동
         });
         fire("door_glow", 4.3, () => {
           g.cutFlash = 0.6; g.cutFlashCol = "255,245,205";
           [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.22, "square", 0.04), i * 100));
         });
-        fire("door_realize", 6.0, () => cutShock(true, 0.72, 0.34, "255,230,175", 56)); // "새로운 안식처일까… 아니면 돌아온 걸까."
+        // 6.0s: 마지막 서늘한 여운 (흔들림 없이 정적 속 천천히 조여오는 어둠 + 줌인)
+        fire("door_realize", 6.0, () => {
+          g.ambMuted = true; stopAmb();
+          g.cutFx = 96; g.cutFy = 58; g.cutZoom = 1.1; g.cutVig = 0.62;
+          beep(110, 1.1, "sine", 0.05); beep(116.5, 1.1, "sine", 0.035);
+        });
       }
     } else if (g.endKind === "home") {
-      if (sc.id === "arrive") fire("hm_land", 1.45, () => { g.cutShake = 0.28; shakeUI(false); beep(120, 0.09, "triangle", 0.06); });
+      if (sc.id === "arrive") fire("hm_land", 1.45, () => { beep(125, 0.07, "triangle", 0.04); });
       if (sc.id === "inside") {
-        if (Math.random() < dt * 3.5) beep(95 + Math.random() * 190, 0.02, "square", 0.007);
-        fire("hm_wing", 3.1, () => cutShock(false, 0.52, 0.28, "160,205,255", 82)); // 벽의 날개 자국 발견
-        fire("hm_realize", 5.6, () => cutShock(true, 0.82, 0.42, "180,215,255", 56)); // "…잠깐. 여기가 내 집인 건가?"
+        if (!g.ambMuted && Math.random() < dt * 3.5) beep(95 + Math.random() * 190, 0.02, "square", 0.007);
+        fire("hm_wing", 3.1, () => { g.cutFx = 70; g.cutFy = 38; g.cutZoom = 1.06; g.cutVig = 0.24; });
+        // 5.6s: 벽난로 소리 뚝 끊김 + 벽 날개 자국 급줌 + 1프레임 섬광 + 강한 깨달음 충격!
+        fire("hm_realize", 5.6, () => cutShock(true, 70, 38, 1.2, 0.72, true));
       }
       if (sc.id === "table") {
         fire("tableDrop", 1.45, () => {
-          g.cutShake = 0.42; shakeUI(false);
-          beep(140, 0.06, "triangle", 0.09); setTimeout(() => beep(88, 0.1, "sine", 0.07), 35);
+          g.cutShake = 0.26; // 가벼운 '탁—' 나무 착지감
+          beep(140, 0.05, "triangle", 0.085); setTimeout(() => beep(88, 0.09, "sine", 0.065), 35);
         });
-        fire("tableRealize", 4.1, () => cutShock(true, 0.85, 0.4, "255,228,165", 62)); // "…이거, 탑에서 가져온 건데."
-        fire("tableChill", 6.5, () => cutShock(true, 0.92, 0.45, "190,150,255", 48)); // "나… 어디서 도망친 거지?"
+        // 4.1s: 등불 자국 1:1 일치 깨달음! 등불로 급줌 + 순간 섬광 + 강한 감쇠 충격 + 불협화음 스팅!
+        fire("tableRealize", 4.1, () => cutShock(true, 42, 58, 1.24, 0.72, true));
+        // 6.5s: 최종 충격 — 더 깊게 조여드는 시선 & 어둠 + 낮고 묵직한 심장 정지 울림
+        fire("tableChill", 6.5, () => {
+          g.cutShake = 0.55; g.cutFx = 42; g.cutFy = 58; g.cutZoom = 1.32; g.cutVig = 0.88;
+          shakeUI(false);
+          beep(46, 0.9, "sine", 0.14); beep(49, 0.9, "triangle", 0.05);
+        });
       }
     }
-    if (g.scT >= sc.dur) { g.sceneI++; g.scT = 0; g.cutShake = 0; if (g.sceneI >= SCENES[g.endKind].length) showEndCard(g.endKind); }
+    if (g.scT >= sc.dur) { g.sceneI++; g.scT = 0; resetCutCam(); if (g.sceneI >= SCENES[g.endKind].length) showEndCard(g.endKind); }
     return;
   }
   if (g.phase === "e_card") { g.cardT += dt; if (g.cardT >= 4.4 && !g.resShown) { g.resShown = true; showEndResult(); } }
@@ -2030,17 +2094,41 @@ function sHomeTable(t) {
 function drawEndingScene() {
   const sc = SCENES[g.endKind][g.sceneI], t = g.scT;
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, CW, CH);
-  const shMag = SET.calm ? 0 : Math.min(4.8, g.cutShake * 4.8);
-  const shx = shMag > 0.05 ? Math.round((Math.random() - 0.5) * shMag * 2) : 0;
-  const shy = shMag > 0.05 ? Math.round((Math.random() - 0.5) * shMag * 1.5) : 0;
+  // 감쇠 강타 흔들림(심리 충격: 첫 순간 강하게 치고 빠르게 정지) + 돌문 진동(rumble)
+  const decay = Math.pow(clamp(g.cutShake, 0, 1), 2.1) * 6.5;
+  const rumb = g.cutRumble > 0 ? Math.min(1.6, g.cutRumble) * 1.15 : 0;
+  const shMag = SET.calm ? 0 : (decay + rumb);
+  const shx = shMag > 0.08 ? Math.round((Math.random() - 0.5) * shMag * 2) : 0;
+  const shy = shMag > 0.08 ? Math.round((Math.random() - 0.5) * shMag * 1.6) : 0;
+  const zm = SET.calm ? 1 : g.cutZoomCur;
+
   ctx.save(); ctx.scale(3, 3);
-  ctx.save(); ctx.translate(shx, shy);
+  // 레터박스 안쪽 영역 클립 → 줌인/강타 시에도 위아래 영화 레터박스가 칼같이 고정됨!
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 6, EW, EH - 22); ctx.clip();
+  ctx.translate(g.cutFx + shx, g.cutFy + shy);
+  ctx.scale(zm, zm);
+  ctx.translate(-g.cutFx, -g.cutFy);
   ({
     "isl:land": sIslLand, "isl:mural": sIslMural, "isl:recall": sIslRecall, "isl:door": sIslDoor,
     "home:arrive": sHomeArrive, "home:inside": sHomeInside, "home:table": sHomeTable
   })[g.endKind + ":" + sc.id](t);
   ctx.restore();
-  if (g.cutFlash > 0) { ctx.fillStyle = `rgba(${g.cutFlashCol},${g.cutFlash * 0.72})`; ctx.fillRect(0, 0, EW, EH); }
+
+  // 깨달음 순간 화면 가장자리를 조이는 차가운 어둠 비네트
+  if (g.cutVigCur > 0.02) {
+    const vg = ctx.createRadialGradient(g.cutFx, g.cutFy, 16, g.cutFx, g.cutFy, 108);
+    vg.addColorStop(0, "rgba(6,8,20,0)");
+    vg.addColorStop(0.55, `rgba(6,8,20,${(g.cutVigCur * 0.35).toFixed(2)})`);
+    vg.addColorStop(1, `rgba(4,4,14,${(g.cutVigCur * 0.92).toFixed(2)})`);
+    ctx.fillStyle = vg; ctx.fillRect(0, 6, EW, EH - 22);
+  }
+  // 1프레임 서늘한 기억 스냅 반전 섬광
+  if (g.cutInvert > 0) {
+    ctx.fillStyle = "rgba(235,245,255,.78)"; ctx.fillRect(0, 6, EW, EH - 22);
+  } else if (g.cutFlash > 0) {
+    ctx.fillStyle = `rgba(${g.cutFlashCol},${g.cutFlash * 0.65})`; ctx.fillRect(0, 6, EW, EH - 22);
+  }
   // 192×108 레터박스 (아래 16px = 화면 48px 자막 전용)
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, EW, 6); ctx.fillRect(0, EH - 16, EW, 16);
   const last = g.sceneI === SCENES[g.endKind].length - 1;
