@@ -54,8 +54,6 @@
   .lose { color:var(--red); } .win { color:var(--green); }
   a { color:var(--cyan); }
   .startLinks { display:flex; justify-content:center; align-items:center; gap:14px; flex-wrap:wrap; font-size:13px; margin-top:4px; }
-  .testBtn { background:none; border:2px dashed #5a5a8a; box-shadow:none; color:#b8b8dc; font-size:12.5px; padding:3px 9px; }
-  .testBtn:hover { border-color:var(--yellow); color:var(--yellow); }
 
   /* HUD */
   .hud { display:grid; grid-template-columns:1.25fr 1.15fr 1.05fr 1fr; gap:8px; margin-bottom:8px; font-size:12.5px; }
@@ -332,7 +330,6 @@
     <div id="nameErr" class="lose" style="text-align:center;margin-top:8px;min-height:20px"></div>
     <div class="startLinks">
       <a href="https://and-aaaa.github.io/closing-room/" target="_blank" rel="noopener">◀ 1탄: 좁혀오는 방</a>
-      <button id="btnTestEnd" class="testBtn" title="테스트용: 엔딩 컷신 바로 감상 (기록 미저장)">🎬 엔딩 바로 보기 (테스트)</button>
     </div>
   </section>
 
@@ -1482,16 +1479,17 @@ function showEndCard(kind) {
 }
 function showEndResult() {
   const st = endStatus(nick);
+  const hint = st.n < 2 ? `<div style="font-size:12.5px;color:#b8b8dc">마지막 갈림길에서 반대편 목적지로 날아가면 남은 엔딩을 발견할 수 있습니다</div>` : "";
   $("overlay").innerHTML = `<div class="big win">☁ 하늘을 건넜다</div>
     <div>거리 ${GOAL}m · 탐사 기류 ${g.steps} · 관문 돌파 ${g.gatesCleared} · 남은 고도 ${Math.round(g.alt)}m</div>
     <div style="color:var(--cyan)">최저 고도 ${Math.round(g.minA)}m · 폭풍 피격 ${g.hits}회 · 날개 LV${g.level}</div>
     <div class="win" style="font-size:21px">SCORE ${g.score}</div>
     <div>엔딩 발견 <b style="color:var(--yellow)">${st.n}/2</b></div>
-    <div class="slots">${endSlots(nick)}</div>
-    <div class="row"><button id="oEndPick" class="alt">다른 엔딩 보기</button><button id="oNew">NEW GAME</button></div>`;
+    <div class="slots">${endSlots(nick)}</div>${hint}
+    <div class="row"><button id="oNew">NEW GAME</button></div>`;
   $("endCard").classList.add("hidden"); $("overlay").style.background = "rgba(0,0,0,.95)";
   $("overlay").classList.remove("hidden");
-  $("oNew").onclick = openModal; $("oEndPick").onclick = () => openEndingTester(true);
+  $("oNew").onclick = openModal;
   renderRecords();
 }
 function openEndingTester(keepNick = false) {
@@ -2545,7 +2543,6 @@ $("btnTutAgain").onclick = () => {
   renderTutBubbles();
 };
 $("skipBtn").onclick = skipEnding;
-$("btnTestEnd").onclick = () => openEndingTester(false);
 $("epIsl").onclick = () => { markEnding(nick, "isl"); startEndingCutscene("isl"); };
 $("epHome").onclick = () => { markEnding(nick, "home"); startEndingCutscene("home"); };
 $("epBack").onclick = () => { setDangerFX(0); showName(); };
